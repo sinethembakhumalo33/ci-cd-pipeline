@@ -58,4 +58,4 @@ ci-cd-pipeline/
 - [x] GitHub Actions workflow (push/PR triggers, 3-browser matrix, artifacts, failure notification)
 - [x] Smoke suite + failure-demo test (verified locally: 3 passed; demo skipped by default, fails with screenshot when enabled)
 - [x] Jenkinsfile recreation + [`docs/github-actions-vs-jenkins.md`](docs/github-actions-vs-jenkins.md) comparison
-- [ ] Live pipeline executions on GitHub (successful run + failure-demo run) once the repo is pushed
+- [x] Live pipeline executions on GitHub: run #1 **success** (push, 3/3 browsers) and run #2 **failure demo** (notification issues #1–#3, failure screenshots in artifacts) — evidence in [`docs/pipeline-evidence.md`](docs/pipeline-evidence.md) + `docs/pipeline-screenshots/`
