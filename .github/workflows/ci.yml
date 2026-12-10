@@ -1,0 +1,107 @@
+name: CI
+
+# Brief 1+2: run on every push and on every pull request to main.
+# workflow_dispatch adds a manual "failed pipeline demonstration"
+# mode (see the failure-demo step below).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      failure_demo:
+        description: "Run the deliberately failing demo test (failed-pipeline demonstration)"
+        type: boolean
+        default: false
+
+# Least privilege: read code, and open an issue when the build fails.
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  test:
+    name: pytest (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false  # brief 8: always show the full browser matrix result
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BASE_URL: https://mouthfulfoods.com/
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Brief: Python virtual environments + install project dependencies.
+      - name: Create venv and install dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Install Playwright browser (${{ matrix.browser }})
+        run: .venv/bin/playwright install --with-deps ${{ matrix.browser }}
+
+      # Brief 4/5/7: pytest suite with HTML report; pytest-playwright
+      # saves a screenshot for every failed test (only-on-failure).
+      - name: Run pytest suite
+        run: |
+          .venv/bin/pytest \
+            --browser ${{ matrix.browser }} \
+            --screenshot only-on-failure \
+            --html=reports/test-report-${{ matrix.browser }}.html \
+            --self-contained-html
+
+      # Failed-pipeline demonstration: only when manually dispatched
+      # with failure_demo=true. The skipped-by-default demo test is
+      # enabled via env var and fails on purpose so the failure path
+      # (red job, artifacts, notification) can be shown safely.
+      - name: Run deliberately failing demo test (manual dispatch only)
+        if: ${{ inputs.failure_demo }}
+        run: RUN_FAILURE_DEMO=1 .venv/bin/pytest tests/test_failure_demo.py --browser ${{ matrix.browser }} --screenshot only-on-failure
+
+      # Brief 6: save test results as GitHub Actions artifacts (always).
+      - name: Upload test report and failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.browser }}-${{ github.run_number }}
+          path: |
+            reports/
+            test-results/
+          if-no-files-found: warn
+
+      # Brief 9: notify the team of failed builds by opening an issue.
+      - name: Notify team of failure (open GitHub issue)
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "CI failure: ${{ matrix.browser }} on ${{ github.ref_name }} (run #${{ github.run_number }})" \
+            --body "The ${{ matrix.browser }} pipeline job failed.
+
+          - Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          - Commit: ${{ github.sha }}
+          - Event: ${{ github.event_name }}
+
+          Test report and failure screenshots are attached to the run as the \`test-results-${{ matrix.browser }}-${{ github.run_number }}\` artifact."
+
+      # Brief 8: visible pipeline result in the run summary.
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "## ✅ ${{ matrix.browser }} tests passed" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## ❌ ${{ matrix.browser }} tests FAILED — see the test-results artifact and the notification issue" >> "$GITHUB_STEP_SUMMARY"
+          fi
